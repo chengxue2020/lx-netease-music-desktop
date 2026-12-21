@@ -12,6 +12,7 @@ import {
   playMusicInfo,
   playedList,
   tempPlayList,
+  removalNextMusicId,
 } from './state'
 import { getListMusicsFromCache } from '@renderer/store/list/action'
 import { downloadList } from '@renderer/store/download/state'
@@ -111,9 +112,25 @@ export const getPlayIndex = (listId: string | null, musicInfo: LX.Download.ListI
     playIndex = list.findIndex(m => m.id == currentId)
     if (!isTempPlay) {
       if (playIndex < 0) {
-        playerPlayIndex = playerPlayIndex < 1 ? (list.length - 1) : (playerPlayIndex - 1)
+        // 当前播放歌曲已被删除：消费删除前记录的接续目标，精确定位基准索引。
+        // playNext 会从基准索引 +1 处开始播放，所以这里取目标位置的前一位。
+        const nextId = removalNextMusicId.value
+        removalNextMusicId.value = undefined // 一次性消费，避免污染后续调用
+        if (nextId !== undefined) {
+          // playerPlayIndex 索引的是播放队列 playerList，目标也需在其中定位
+          const targetIndex = nextId == null ? 0 : playerList.findIndex(m => m.id == nextId)
+          if (targetIndex >= 0) {
+            playerPlayIndex = (targetIndex - 1 + playerList.length) % playerList.length
+          } else {
+            playerPlayIndex = playerPlayIndex < 1 ? (list.length - 1) : (playerPlayIndex - 1)
+          }
+        } else {
+          playerPlayIndex = playerPlayIndex < 1 ? (list.length - 1) : (playerPlayIndex - 1)
+        }
       } else {
         playerPlayIndex = playIndex
+        // 当前歌仍存在时清理可能残留的记录（如删除操作未导致当前歌被删）
+        removalNextMusicId.value = undefined
       }
     }
   }

@@ -69,5 +69,14 @@ export const playedList = window.lxData.playedList = shallowReactive<LX.Player.P
 
 export const tempPlayList = shallowReactive<LX.Player.PlayMusicInfo[]>([])
 
+/**
+ * 删除当前播放歌曲前记录的接续播放目标歌曲 id。
+ * 在列表数据更新前写入，在 getPlayIndex 检测到当前歌被删时消费。
+ * - undefined：本次删除无需修正（无记录 / 当前歌未被删 / 非播放队列）
+ * - null：当前歌之后没有保留歌曲，回绕到列表第一首
+ * - string：当前歌之后第一首未被删除的歌曲 id
+ */
+export const removalNextMusicId: { value: string | null | undefined } = { value: undefined }
+
 window.lxData.playInfo = playInfo
 window.lxData.playMusicInfo = playMusicInfo

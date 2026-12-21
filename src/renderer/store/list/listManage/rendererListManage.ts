@@ -18,6 +18,38 @@ import {
   listMusicClear,
 } from './action'
 import { allMusicList } from './state'
+import { playInfo, playMusicInfo, removalNextMusicId } from '@renderer/store/player/state'
+
+/**
+ * 删除列表歌曲前，记录当前播放歌曲被删后的接续播放目标。
+ * 必须在列表数据更新（listMusicRemove）之前调用，此时 allMusicList 仍是删除前的旧列表。
+ * 记录的结果供 player/action.ts 的 getPlayIndex 在检测到当前歌被删时消费，
+ * 解决批量删除多首歌后 playNext 固定回退一格导致接续位置偏移的问题。
+ */
+const recordRemovalNextMusic = (listId: string, ids: string[]) => {
+  removalNextMusicId.value = undefined
+  const currentMusic = playMusicInfo.musicInfo
+  if (!currentMusic || playMusicInfo.isTempPlay) return
+  // 仅关心当前播放队列所在列表被删、且当前歌确实在被删歌曲内的情况
+  if (listId != playInfo.playerListId) return
+  if (!ids.includes(currentMusic.id)) return
+
+  const oldList = allMusicList.get(listId)
+  if (!oldList?.length) return
+
+  const currentIndex = oldList.findIndex(m => m.id == currentMusic.id)
+  if (currentIndex < 0) return
+
+  // 接续目标：当前歌之后第一首未被删除的歌曲；若后面全被删则为 null（回绕到第一首）
+  let nextId: string | null = null
+  for (let i = currentIndex + 1; i < oldList.length; i++) {
+    if (!ids.includes(oldList[i].id)) {
+      nextId = oldList[i].id
+      break
+    }
+  }
+  removalNextMusicId.value = nextId
+}
 
 /**
  * 获取用户列表
@@ -202,6 +234,7 @@ export const registerListAction = (appSetting: LX.AppSetting, onListChanged: (li
   }
   const list_music_remove = ({ params: { listId, ids } }: LX.IpcRendererEventParams<LX.List.ListActionMusicRemove>) => {
     // console.log(listId, ids)
+    recordRemovalNextMusic(listId, ids) // 必须在列表数据更新前记录
     const updatedListIds = listMusicRemove(listId, ids)
     if (updatedListIds.length) onListChanged(updatedListIds)
   }
