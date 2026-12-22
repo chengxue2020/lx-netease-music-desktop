@@ -18,7 +18,7 @@ import {
   listMusicClear,
 } from './action'
 import { allMusicList } from './state'
-import { playInfo, playMusicInfo, removalNextMusicId, removalCurrentMusicDeleted } from '@renderer/store/player/state'
+import { playInfo, playMusicInfo, removalNextMusicId } from '@renderer/store/player/state'
 
 /**
  * 删除列表歌曲前，记录当前播放歌曲被删后的接续播放目标。
@@ -28,13 +28,11 @@ import { playInfo, playMusicInfo, removalNextMusicId, removalCurrentMusicDeleted
  */
 const recordRemovalNextMusic = (listId: string, ids: string[]) => {
   removalNextMusicId.value = undefined
-  removalCurrentMusicDeleted.value = false
   const currentMusic = playMusicInfo.musicInfo
   if (!currentMusic || playMusicInfo.isTempPlay) return
   if (!ids.includes(currentMusic.id)) return
-  // 播放队列列表或当前歌所属列表被删，都视为“当前歌被移除”
+  // 播放队列列表或当前歌所属列表被删，都记录接续目标
   if (listId != playInfo.playerListId && listId != playMusicInfo.listId) return
-  removalCurrentMusicDeleted.value = true
 
   const oldList = allMusicList.get(listId)
   if (!oldList?.length) return
@@ -241,8 +239,7 @@ export const registerListAction = (appSetting: LX.AppSetting, onListChanged: (li
     if (updatedListIds.length) {
       onListChanged(updatedListIds)
     } else {
-      // 列表缓存未命中，本次删除不会触发 myListUpdate，避免标记残留到后续事件
-      removalCurrentMusicDeleted.value = false
+      // 列表缓存未命中，本次删除不会触发 myListUpdate，清理接续目标
       removalNextMusicId.value = undefined
     }
   }

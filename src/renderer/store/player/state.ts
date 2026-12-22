@@ -79,11 +79,10 @@ export const tempPlayList = shallowReactive<LX.Player.PlayMusicInfo[]>([])
 export const removalNextMusicId: { value: string | null | undefined } = { value: undefined }
 
 /**
- * 删除操作是否删掉了当前正在播放的歌曲。
- * 由 list_music_remove 在更新列表前写入，供 useWatchList 跳过 isSkip 判断、
- * 强制走一次“当前歌被移除”的处理，避免偶发的 myListUpdate 事件未命中导致不切歌。
+ * 删除列表歌曲时已由调用方直接触发续播，useWatchList 收到本次列表更新时跳过，
+ * 避免同一首歌被连续跳过两次。
  */
-export const removalCurrentMusicDeleted: { value: boolean } = { value: false }
+export const removalNextHandled: { value: boolean } = { value: false }
 
 window.lxData.playInfo = playInfo
 window.lxData.playMusicInfo = playMusicInfo

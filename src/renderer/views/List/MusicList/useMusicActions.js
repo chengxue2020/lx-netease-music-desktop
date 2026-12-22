@@ -9,7 +9,8 @@ import { appSetting } from '@renderer/store/setting'
 import { formatMusicName, toOldMusicInfo } from '@renderer/utils/index'
 import { addDislikeInfo, hasDislike } from '@renderer/core/dislikeList'
 import { playNext } from '@renderer/core/player'
-import { playMusicInfo } from '@renderer/store/player/state'
+import { updatePlayIndex } from '@renderer/store/player/action'
+import { playMusicInfo, removalNextHandled } from '@renderer/store/player/state'
 import { isMusicDownloaded, refreshDownloadedIndex } from '@renderer/store/download/downloadedIndex'
 import { showToast } from '@renderer/utils/showToast'
 
@@ -17,6 +18,28 @@ import { showToast } from '@renderer/utils/showToast'
 export default ({ props, list, selectedList, removeAllSelect }) => {
   const router = useRouter()
   const t = useI18n()
+
+  /**
+   * 从列表删除歌曲：如果删掉了当前正在播放的歌曲，直接在这里触发续播，
+   * 不再依赖 myListUpdate → useWatchList 的间接判断（那条链路偶发不命中）。
+   */
+  const removeMusics = async(listId, ids) => {
+    const currentId = playMusicInfo.musicInfo?.id
+    const shouldPlayNext = !!currentId && !playMusicInfo.isTempPlay && ids.includes(currentId)
+    if (shouldPlayNext) removalNextHandled.value = true
+    await removeListMusics({ listId, ids })
+    if (shouldPlayNext) {
+      // 让 getPlayIndex 消费删除前记录的接续目标，修正 playerPlayIndex
+      updatePlayIndex()
+      void playNext(true).finally(() => {
+        removalNextHandled.value = false
+      })
+      // 兜底清理，避免 useWatchList 未触发时标记残留
+      setTimeout(() => {
+        removalNextHandled.value = false
+      }, 3000)
+    }
+  }
 
   const handleSearch = index => {
     const info = list.value[index]
@@ -64,7 +87,7 @@ export default ({ props, list, selectedList, removeAllSelect }) => {
       : Promise.resolve(true)
     )
     if (!confirm) return
-    removeListMusics({ listId: props.listId, ids: selectedList.value.map(m => m.id) })
+    await removeMusics(props.listId, selectedList.value.map(m => m.id))
     removeAllSelect()
   }
 
@@ -72,7 +95,7 @@ export default ({ props, list, selectedList, removeAllSelect }) => {
     if (selectedList.value.length && !single) {
       await removeSelectedMusics()
     } else {
-      removeListMusics({ listId: props.listId, ids: [list.value[index].id] })
+      void removeMusics(props.listId, [list.value[index].id])
     }
   }
 
@@ -105,7 +128,7 @@ export default ({ props, list, selectedList, removeAllSelect }) => {
       confirmButtonText: t('lists__remove_tip_button'),
     })
     if (!confirm) return
-    removeListMusics({ listId: props.listId, ids })
+    await removeMusics(props.listId, ids)
     removeAllSelect()
   }
 
