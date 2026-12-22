@@ -375,7 +375,7 @@ const handlePlayNext = (playMusicInfo: LX.Player.PlayMusicInfo) => {
  * @param isAutoToggle 是否自动切换
  * @returns
  */
-export const playNext = async(isAutoToggle = false): Promise<void> => {
+export const playNext = async(isAutoToggle = false, targetId?: string | null): Promise<void> => {
   console.log('skip next', isAutoToggle)
   if (tempPlayList.length) { // 如果稍后播放列表存在歌曲则直接播放改列表的歌曲
     const playMusicInfo = tempPlayList[0]
@@ -399,6 +399,24 @@ export const playNext = async(isAutoToggle = false): Promise<void> => {
     return
   }
   const currentList = getList(currentListId)
+
+  // 删除当前播放歌曲后的续播：直接精确播放指定目标歌曲。
+  // 不再依赖“把 playerPlayIndex 设为目标前一首、再由播放模式 +1”的推导——
+  // 当目标恰好是删除后列表的首曲时，前一首会回绕到末曲，单曲/顺序模式下就会切错。
+  if (targetId !== undefined) {
+    const targetIndex = targetId == null ? 0 : currentList.findIndex(m => m.id == targetId)
+    if (targetIndex < 0) {
+      handleToggleStop()
+      console.log('remove target not found')
+      return
+    }
+    handlePlayNext({
+      musicInfo: currentList[targetIndex],
+      listId: currentListId,
+      isTempPlay: false,
+    })
+    return
+  }
 
   if (playedList.length) { // 移除已播放列表内不存在原列表的歌曲
     let currentId: string

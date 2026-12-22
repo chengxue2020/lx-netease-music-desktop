@@ -9,8 +9,8 @@ import { appSetting } from '@renderer/store/setting'
 import { formatMusicName, toOldMusicInfo } from '@renderer/utils/index'
 import { addDislikeInfo, hasDislike } from '@renderer/core/dislikeList'
 import { playNext } from '@renderer/core/player'
-import { updatePlayIndex } from '@renderer/store/player/action'
-import { playMusicInfo, removalNextHandled } from '@renderer/store/player/state'
+import { getList } from '@renderer/store/player/action'
+import { playInfo, playMusicInfo, removalNextHandled } from '@renderer/store/player/state'
 import { isMusicDownloaded, refreshDownloadedIndex } from '@renderer/store/download/downloadedIndex'
 import { showToast } from '@renderer/utils/showToast'
 
@@ -20,18 +20,44 @@ export default ({ props, list, selectedList, removeAllSelect }) => {
   const t = useI18n()
 
   /**
-   * 从列表删除歌曲：如果删掉了当前正在播放的歌曲，直接在这里触发续播，
-   * 不再依赖 myListUpdate → useWatchList 的间接判断（那条链路偶发不命中）。
+   * 计算删除当前播放歌曲后应接续播放的歌曲 id。
+   * 基于「删除前」的播放队列快照，取当前歌之后第一首未被删除的歌曲；
+   * 若后面全被删，则回绕到队列第一首未被删除的歌曲。
+   * - undefined：当前歌未被删 / 临时播放 / 不在播放队列，无需续播
+   * - null：队列里已无剩余歌曲（交由 playNext 停止）
+   * - string：接续目标歌曲 id
+   */
+  const getRemovalNextId = (listId, ids) => {
+    const currentMusic = playMusicInfo.musicInfo
+    if (!currentMusic || playMusicInfo.isTempPlay) return undefined
+    if (!ids.includes(currentMusic.id)) return undefined
+    // 删除的列表必须是当前播放队列或当前歌所属列表，否则不影响播放
+    if (listId != playInfo.playerListId && listId != playMusicInfo.listId) return undefined
+
+    const queue = getList(playInfo.playerListId)
+    const currentIndex = queue.findIndex(m => m.id == currentMusic.id)
+    if (currentIndex < 0) return undefined
+
+    for (let i = currentIndex + 1; i < queue.length; i++) {
+      if (!ids.includes(queue[i].id)) return queue[i].id
+    }
+    for (let i = 0; i < currentIndex; i++) {
+      if (!ids.includes(queue[i].id)) return queue[i].id
+    }
+    return null
+  }
+
+  /**
+   * 从列表删除歌曲：如果删掉了当前正在播放的歌曲，直接精确续播到目标歌曲，
+   * 不再依赖 myListUpdate → useWatchList 的间接判断，也不依赖“基准索引 + 播放模式”的推导。
    */
   const removeMusics = async(listId, ids) => {
-    const currentId = playMusicInfo.musicInfo?.id
-    const shouldPlayNext = !!currentId && !playMusicInfo.isTempPlay && ids.includes(currentId)
+    const nextId = getRemovalNextId(listId, ids)
+    const shouldPlayNext = nextId !== undefined
     if (shouldPlayNext) removalNextHandled.value = true
     await removeListMusics({ listId, ids })
     if (shouldPlayNext) {
-      // 让 getPlayIndex 消费删除前记录的接续目标，修正 playerPlayIndex
-      updatePlayIndex()
-      void playNext(true).finally(() => {
+      void playNext(true, nextId).finally(() => {
         removalNextHandled.value = false
       })
       // 兜底清理，避免 useWatchList 未触发时标记残留
